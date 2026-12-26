@@ -1,0 +1,100 @@
+trigger: none
+
+pr: none
+
+pool: JamesBond007
+
+parameters:
+  - name: Environment
+    displayName: "Select Environment"
+    type: string
+    default: QA
+    values:
+      - DEV
+      - PROD
+      - QA
+
+  - name: Stage
+    displayName: "Select Stage"
+    type: string
+    default: plan
+    values:
+      - plan
+      - apply 
+
+variables:
+  directoryPath: '$(System.DefaultWorkingDirectory)/Environment/${{ parameters.Environment }}' 
+  serviceConnection: 'UtServiceConnection'
+  stateFile: 'nextops-${{ lower(parameters.Environment) }}.tfstate'
+
+stages:
+
+  - stage: planstagepipeline
+    displayName: "Plan Stage pipeline"
+    jobs:
+      - job: terraforminit
+        displayName: "Plan Stage pipeline"
+        steps:
+
+          - task: TerraformInstaller@1
+            displayName: "Terraform installation"
+            inputs:
+              terraformVersion: '1.17.2'
+          - task: TerraformTask@5
+            displayName: "terraform init"
+            inputs:
+              provider: 'azurerm'
+              command: 'init'
+              workingDirectory: $(directoryPath)
+              backendServiceArm: $(serviceConnection)
+              backendAzureRmOverrideSubscriptionID: 'dc7b1a9f-1dcf-49f6-8c3d-ff3b42e50675'
+              backendAzureRmResourceGroupName: 'b18g64_RG'
+              backendAzureRmStorageAccountName: 'b18g64storageaccount1'
+              backendAzureRmContainerName: 'b18g64practicecontainer'
+              backendAzureRmKey: $(stateFile)
+
+          - task: TerraformTask@5
+            displayName: "terraform validate"
+            inputs:
+              provider: 'azurerm'
+              command: 'validate'
+              workingDirectory: $(directoryPath)
+
+          - task: TerraformTask@5
+            displayName: "terraform plan"
+            inputs:
+              provider: 'azurerm'
+              command: 'plan'
+              workingDirectory: $(directoryPath)
+              environmentServiceNameAzureRM: 'UtServiceConnection'
+
+  - stage: applystagepipeline
+    displayName: "Apply Stage Pipeline"
+    dependsOn: planstagepipeline
+    condition: and(succeeded(), eq('${{ parameters.Stage }}', 'apply'))
+    jobs:
+      - job: applystagepipeline 
+        displayName: "Apply Stage Pipeline"
+        steps:
+
+          - task: TerraformTask@5
+            displayName: "terraform init"
+            inputs:
+              provider: 'azurerm'
+              command: 'init'
+              workingDirectory: $(directoryPath)
+              backendServiceArm: $(serviceConnection)
+              backendAzureRmOverrideSubscriptionID: 'dc7b1a9f-1dcf-49f6-8c3d-ff3b42e50675'
+              backendAzureRmResourceGroupName: 'b18g64_RG'
+              backendAzureRmStorageAccountName: 'b18g64storageaccount1'
+              backendAzureRmContainerName: 'b18g64practicecontainer'
+              backendAzureRmKey: $(stateFile)
+
+          - task: TerraformTask@5
+            displayName: "terraform apply"
+            inputs:
+              provider: 'azurerm'
+              command: 'apply'
+              workingDirectory: $(directoryPath)
+              environmentServiceNameAzureRM: $(serviceConnection)
+              
